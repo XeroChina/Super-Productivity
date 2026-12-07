@@ -75,7 +75,7 @@
           class="e2e-add-task-submit add-task-submit-btn"
           (click)="onSubmitBtnClick()"
           type="submit"
-          [disabled]="!isSubmitVisible()"
+          [disabled]="!isSubmitVisible() || draftImages.isLoading()"
           [attr.aria-label]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK | translate"
           [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK | translate"
           matTooltipPosition="above"
@@ -103,23 +103,35 @@
     </div>
   </div>
 
-  @if (!isSearchMode() && stateService.pastedAttachments().length > 0) {
-    <div class="pasted-attachments-row">
-      @for (item of stateService.pastedAttachments(); track item.id) {
-        <div class="pasted-attachment-item">
-          <img
-            class="pasted-attachment-thumb"
-            [src]="item.previewUrl"
-            [enlargeImg]="item.previewUrl"
-            [alt]="item.attachment.title || ''"
-          />
+  @if (!isSearchMode() && draftImages.images().length) {
+    <div class="draft-images">
+      @for (image of draftImages.images(); track image.id) {
+        <div class="draft-image">
           <button
+            class="draft-image-preview"
             type="button"
-            class="pasted-attachment-remove-btn"
-            (click)="removePastedAttachment(item.id, $event)"
-            [attr.aria-label]="T.G.DELETE | translate"
+            [disabled]="image.isLoading"
+            [matTooltip]="image.title"
+            [attr.aria-label]="image.title"
+            [enlargeImg]="image.preview"
           >
-            <mat-icon>close</mat-icon>
+            @if (image.preview) {
+              <img
+                [src]="image.preview"
+                [alt]="image.title"
+              />
+            } @else {
+              <span role="status">{{ T.G.PROCESSING | translate }}</span>
+            }
+          </button>
+          <button
+            class="draft-image-remove"
+            type="button"
+            [attr.aria-label]="T.G.REMOVE | translate"
+            [matTooltip]="T.G.REMOVE | translate"
+            (click)="draftImages.discard(image.id)"
+          >
+            ×
           </button>
         </div>
       }

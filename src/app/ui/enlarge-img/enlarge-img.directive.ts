@@ -77,9 +77,24 @@ export class EnlargeImgDirective implements OnDestroy {
       }
       this._isClosing = false;
     };
-    wrapperEl.addEventListener('transitionend', cleanup, { once: true });
-    // Fallback when animations are disabled or transitionend never fires
-    window.setTimeout(cleanup, 300);
+    if (this.newImageEl) {
+      this._afterTransition(this.newImageEl, cleanup);
+    } else {
+      cleanup();
+    }
+  }
+
+  // With "Disable animations" on, `transition: none` means `transitionend`
+  // never fires, which left the invisible lightbox over the app (#12125).
+  private _afterTransition(el: HTMLElement, cb: () => void): void {
+    const isTransitioning = getComputedStyle(el)
+      .transitionDuration.split(',')
+      .some((duration) => parseFloat(duration) > 0);
+    if (isTransitioning) {
+      el.addEventListener('transitionend', cb, { once: true });
+    } else {
+      cb();
+    }
   }
 
   private _setOriginCoordsForImageAni(): void {
@@ -160,12 +175,12 @@ export class EnlargeImgDirective implements OnDestroy {
       if (this.zoomMode === 0) {
         this._hideImg();
       } else {
-        (this.newImageEl as HTMLElement).addEventListener('transitionend', () => {
+        this._zoomOutImg();
+        this._afterTransition(this.newImageEl as HTMLElement, () => {
           setTimeout(() => {
             this._hideImg();
           });
         });
-        this._zoomOutImg();
       }
     });
     (this.newImageEl as HTMLElement).addEventListener('click', (ev) => {
@@ -174,12 +189,12 @@ export class EnlargeImgDirective implements OnDestroy {
       if (this.zoomMode === 0) {
         this._zoomImg();
       } else {
-        (this.newImageEl as HTMLElement).addEventListener('transitionend', () => {
+        this._zoomOutImg();
+        this._afterTransition(this.newImageEl as HTMLElement, () => {
           setTimeout(() => {
             this._hideImg();
           });
         });
-        this._zoomOutImg();
       }
       this.zoomMode++;
     });

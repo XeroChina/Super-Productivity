@@ -75,7 +75,6 @@ import { AddTaskBarActionsComponent } from './add-task-bar-actions/add-task-bar-
 import { MarkdownPasteService } from '../markdown-paste.service';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
-import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clock-string';
 import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
 import { unique } from '../../../util/unique';
@@ -98,10 +97,8 @@ import { DateService } from '../../../core/date/date.service';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
 import { toPersistableRemindOption } from '../../planner/dialog-schedule-task/task-reminder-options.const';
-import { ClipboardImageService } from '../../../core/clipboard-image/clipboard-image.service';
-import { clipboardHasText } from '../../../util/clipboard-has-text';
+import { AddTaskBarImagesService } from './add-task-bar-images.service';
 import { EnlargeImgDirective } from '../../../ui/enlarge-img/enlarge-img.directive';
-import { nanoid } from 'nanoid';
 
 export interface TaskAddEvent {
   taskId: string;
@@ -149,6 +146,7 @@ export interface TaskAddEvent {
   providers: [AddTaskBarStateService, AddTaskBarParserService],
 })
 export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
+  readonly draftImages = inject(AddTaskBarImagesService);
   private readonly _taskService = inject(TaskService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _workContextService = inject(WorkContextService);
@@ -164,7 +162,6 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private readonly _store = inject(Store);
   private readonly _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private readonly _markdownPasteService = inject(MarkdownPasteService);
-  private readonly _clipboardImageService = inject(ClipboardImageService);
   private readonly _dateService = inject(DateService);
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
   private readonly _menuTreeService = inject(MenuTreeService);
@@ -268,8 +265,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   isSubmitVisible = computed(
     () =>
       !this.isSearchMode() &&
-      (this.stateService.inputTxt().length > 0 ||
-        this.stateService.pastedAttachments().length > 0),
+      (this.stateService.inputTxt().length > 0 || this.draftImages.images().length > 0),
   );
 
   defaultProject$ = combineLatest([
@@ -558,7 +554,11 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
   // Public methods
   async addTask(): Promise<void> {
-    if (this._processingAutocompleteSelection || this._isAddingTask) {
+    if (
+      this._processingAutocompleteSelection ||
+      this._isAddingTask ||
+      this.draftImages.isLoading()
+    ) {
       return;
     }
 
@@ -573,9 +573,9 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     }
 
     const currentState = this.stateService.state();
-    const pastedItems = this.stateService.pastedAttachments();
+    const draftAttachments = this.draftImages.attachments();
     const rawInput = this.stateService.inputTxt().trim();
-    if (!rawInput && pastedItems.length === 0) return;
+    if (!rawInput && draftAttachments.length === 0) return;
 
     const title =
       currentState.cleanText ||
@@ -592,13 +592,6 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
           : [];
 
       const additionalFields = this.additionalFields();
-      const pastedAttachments = pastedItems.map((item) => item.attachment);
-      const baseAttachments =
-        state.attachments.length > 0
-          ? state.attachments
-          : additionalFields?.attachments || [];
-      const mergedAttachments = [...baseAttachments, ...pastedAttachments];
-
       const taskData: Partial<TaskCopy> = {
         ...additionalFields,
         projectId: state.projectId,
@@ -609,7 +602,12 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         ]),
         // needs to be 0
         timeEstimate: state.estimate || 0,
-        attachments: mergedAttachments,
+        attachments: [
+          ...(state.attachments.length > 0
+            ? state.attachments
+            : additionalFields?.attachments || []),
+          ...draftAttachments,
+        ],
       };
 
       const note = this.stateService.noteTxt().trim();
@@ -627,10 +625,10 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
 
       if (state.deadlineDate) {
         if (state.deadlineTime && isValidSplitTime(state.deadlineTime)) {
-          const deadlineDateObj = dateStrToUtcDate(state.deadlineDate);
-          const deadlineTimestamp = getDateTimeFromClockString(
+          const deadlineTimestamp = getRepeatDueWithTime(
             state.deadlineTime,
-            deadlineDateObj,
+            dateStrToUtcDate(state.deadlineDate),
+            this._dateService.getStartOfNextDayDiffMs(),
           );
           taskData.deadlineWithTime = deadlineTimestamp;
           if (
@@ -770,6 +768,9 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         }
       }
 
+      for (const attachment of draftAttachments) {
+        this.draftImages.remove(attachment.id!);
+      }
       this.afterTaskAdd.emit({
         taskId,
         isAddToBottom: this.isAddToBottom(),
@@ -913,10 +914,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   }
 
   onPaste(event: ClipboardEvent): void {
-    if (!this.isSearchMode() && this._tryHandleImagePaste(event)) {
-      return;
-    }
-
+    if (!this.isSearchMode() && this.draftImages.paste(event)) return;
     const pastedText = event.clipboardData?.getData('text/plain');
     if (!pastedText) return;
 
@@ -938,56 +936,16 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   }
 
   onNotePaste(event: ClipboardEvent): void {
-    this._tryHandleImagePaste(event);
-  }
-
-  removePastedAttachment(id: string, event: MouseEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.stateService.removePastedAttachment(id);
-  }
-
-  private _tryHandleImagePaste(event: ClipboardEvent): boolean {
-    if (!event.clipboardData || clipboardHasText(event.clipboardData)) {
-      return false;
-    }
-    const progress = this._clipboardImageService.handlePasteWithProgress(event);
-    if (!progress) {
-      return false;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    void progress.resultPromise.then(async (result) => {
-      if (result.success && result.imageUrl) {
-        const previewUrl =
-          (await this._clipboardImageService.resolveClipboardImageUrl(result.imageUrl)) ||
-          result.imageUrl;
-        const id = nanoid();
-        this.stateService.addPastedAttachment({
-          id,
-          previewUrl,
-          attachment: {
-            id,
-            type: 'IMG',
-            path: result.imageUrl,
-            title: this._translateService.instant(
-              T.F.TASK.ADDITIONAL_INFO.PASTED_IMAGE_TITLE,
-            ),
-          },
-        });
-      }
-    });
-
-    return true;
+    this.draftImages.paste(event);
   }
 
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
     const target = event.target as HTMLElement;
     const component = target.closest('add-task-bar');
-    const overlayContainer = target.closest('.cdk-overlay-container');
+    const overlayContainer = target.closest(
+      '.cdk-overlay-container, .enlarged-image-wrapper',
+    );
 
     // If click is outside the component and not on autocomplete or menu options, close it
     if (!component && !overlayContainer && !this.isScheduleDialogOpen()) {
