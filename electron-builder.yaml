@@ -57,6 +57,11 @@ nsis:
   artifactName: Super-Productivity-Setup.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
+  # elevate.exe is only ever invoked by electron-updater to apply privileged
+  # (per-machine) updates. Our own updater (electron/self-update.ts) leaves
+  # those installations alone, so electron-builder bundles it here as dead weight
+  # that AV engines frequently false-positive on. Drop it. Safe because perMachine is not true
+  # (with perMachine: true, packElevateHelper: false is ignored). See #8135.
   packElevateHelper: false
 portable:
   artifactName: Super-Productivity-Portable-x64.${ext}
