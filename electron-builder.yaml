@@ -2,13 +2,21 @@ appId: superProductivity
 productName: Super Productivity
 artifactName: ${name}-${arch}.${ext}
 
+electronLanguages:
+  - en-US
+  - zh-CN
+  - zh-TW
+
 files:
   - electron/**/*
   - '!electron/**/*.ts'
   - '!electron/**/*.test.cjs'
   - '!electron/**/*.js.map'
+  - '!electron/wayland-idle-helper/**'
+  - '!electron/bin/**'
+  - '!electron/scripts/**'
   - .tmp/angular-dist/**/*
-  - 'embedded.provisionprofile'
+  - '!.tmp/angular-dist/**/*.map'
   # Exclude Nx binaries - they're build tools, not runtime dependencies
   - '!**/@nx/nx-darwin-*/**'
   - '!**/@nx/nx-linux-*/**'

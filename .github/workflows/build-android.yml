@@ -1,9 +1,5 @@
 name: Build Android APK
 on:
-  push:
-    branches: [master, release/*]
-    tags:
-      - v*
   workflow_dispatch:
 
 permissions:

@@ -41,9 +41,17 @@ jobs:
       - name: Build Frontend & Electron
         run: npm run buildAllElectron:noTests:prod
 
+      - name: Prune non-Windows & non-zh/en build files
+        shell: pwsh
+        run: node tools/prune-win-dist.js .tmp/angular-dist
+
       - name: Build Windows x64 Portable EXE
         shell: pwsh
         run: npx electron-builder --win --x64 --publish never
+
+      - name: Verify Electron app.asar requires
+        shell: pwsh
+        run: node tools/verify-electron-requires.js .tmp/app-builds/win-unpacked/resources/app.asar
 
       - name: Package Portable Directory Layout (Program/ + Launcher + Data/)
         shell: pwsh

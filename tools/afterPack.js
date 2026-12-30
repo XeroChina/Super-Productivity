@@ -39,6 +39,8 @@ const WAYLAND_IDLE_HELPER_SRC = join(
 );
 const WAYLAND_IDLE_HELPER_DEST = 'wayland-idle-helper';
 const MAC_ICON_SOURCE = join(__dirname, '..', 'build', 'icon.icns');
+const KEPT_WINDOWS_LOCALES = new Set(['en-US.pak', 'zh-CN.pak', 'zh-TW.pak']);
+const WINDOWS_LICENSES_TO_REMOVE = ['LICENSES.chromium.html', 'LICENSE.electron.txt'];
 
 const isTruthyEnv = (value) => value === '1' || value?.toLowerCase() === 'true';
 
@@ -64,7 +66,32 @@ const verifyPackagedMacIcon = async (context) => {
   console.log(`[afterPack] Verified packaged macOS icon matches its source`);
 };
 
+const pruneWindowsUnpacked = async (appOutDir) => {
+  let removed = 0;
+  const localesDir = join(appOutDir, 'locales');
+  const localeEntries = await fs.readdir(localesDir).catch(() => []);
+  for (const name of localeEntries) {
+    if (name.endsWith('.pak') && !KEPT_WINDOWS_LOCALES.has(name)) {
+      await fs.rm(join(localesDir, name), { force: true });
+      removed += 1;
+    }
+  }
+  for (const name of WINDOWS_LICENSES_TO_REMOVE) {
+    const filePath = join(appOutDir, name);
+    const exists = await fs.stat(filePath).catch(() => null);
+    if (exists) {
+      await fs.rm(filePath, { force: true });
+      removed += 1;
+    }
+  }
+  console.log(`[afterPack] Pruned ${removed} unused Windows locale/license file(s)`);
+};
+
 async function afterPack(context) {
+  if (context.electronPlatformName === 'win32') {
+    await pruneWindowsUnpacked(context.appOutDir);
+    return;
+  }
   if (
     context.electronPlatformName === 'darwin' ||
     context.electronPlatformName === 'mas'
@@ -160,3 +187,4 @@ module.exports = afterPack;
 // hook via the default function export, so extra properties on it are inert.
 module.exports.BIN_NAME = BIN_NAME;
 module.exports.RENAMED = RENAMED;
+module.exports.pruneWindowsUnpacked = pruneWindowsUnpacked;

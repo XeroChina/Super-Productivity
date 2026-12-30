@@ -236,9 +236,8 @@ const buildWindowsPortableLayout = (buildDir = DEFAULT_BUILD_DIR) => {
   console.log('[portable] Copying Electron runtime into Program/...');
   fs.cpSync(unpackedDir, programDir, { recursive: true });
 
-  // Place `portable` marker file in root (and a `.gitkeep` in Data/ so zip preserves Data/)
+  // Place `portable` marker file in root (7-Zip preserves empty Data/ natively)
   fs.writeFileSync(path.join(portableRoot, 'portable'), '', 'utf8');
-  fs.writeFileSync(path.join(dataDir, '.keep'), '', 'utf8');
 
   // Compile Super Productivity.exe launcher in root
   const launcherExe = path.join(portableRoot, 'Super Productivity.exe');
@@ -252,11 +251,12 @@ const buildWindowsPortableLayout = (buildDir = DEFAULT_BUILD_DIR) => {
   console.log(`[portable] Creating ${zipPath}...`);
 
   try {
-    execFileSync('7z', ['a', '-tzip', '-mx=7', zipPath, portableRoot], {
+    execFileSync('7z', ['a', '-tzip', '-mx=9', zipPath, portableRoot], {
       stdio: 'inherit',
     });
   } catch {
     // Fallback to PowerShell Compress-Archive if 7z is not on PATH
+    fs.writeFileSync(path.join(dataDir, '.keep'), '', 'utf8');
     execFileSync(
       'powershell',
       [

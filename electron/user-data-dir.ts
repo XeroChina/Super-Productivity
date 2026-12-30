@@ -84,6 +84,11 @@ export const applySnapUserDataDir = (app: App): void => {
     }
     app.setPath('userData', portableDir);
     app.setAppLogsPath(join(portableDir, 'logs'));
+    try {
+      app.setPath('crashDumps', join(portableDir, 'Crashpad'));
+    } catch {
+      // Best-effort; some Electron/mock environments may not support crashDumps
+    }
     return;
   }
 
