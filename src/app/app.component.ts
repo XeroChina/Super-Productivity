@@ -403,7 +403,10 @@ export class AppComponent implements OnDestroy, AfterViewInit {
       const taskEl = target?.closest?.<HTMLElement>('[data-task-id]');
       const targetTaskId =
         taskEl?.getAttribute('data-task-id') || this._taskService.selectedTaskId();
-      if (targetTaskId && (!isInputElement(target) || !!target.closest('task-title'))) {
+      if (
+        targetTaskId &&
+        (!isEventFromInputElement(ev) || !!target?.closest?.('task-title'))
+      ) {
         const progress = this._clipboardImageService.handlePasteWithProgress(ev);
         if (progress) {
           ev.preventDefault();
@@ -443,7 +446,6 @@ export class AppComponent implements OnDestroy, AfterViewInit {
     // Find the nearest task element via the data-task-id attribute (set
     // on the <task> host). Avoids brittle id-prefix scans that could match
     // unrelated elements whose id happens to start with "t-".
-    const target = ev.target as HTMLElement;
     const taskEl = target.closest<HTMLElement>('[data-task-id]');
 
     if (taskEl) {
